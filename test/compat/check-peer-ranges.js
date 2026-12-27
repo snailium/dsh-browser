@@ -164,19 +164,22 @@ function satisfies(version, range, options = {}) {
  *   0.3.0 线：0.3.0-rc.1（实测：隔离宿主上插件通过安装闸门、加载并激活，headless 工具调用与 Web 设置卡片
  *            均正常，见 docs/validation/2026-12-13-dsh-0.3.0-rc.1.md）。上界写 <0.3.1-0，所以 0.3.0 后续 rc
  *            与 0.3.0 正式版也一并放行，但它们没有在真实宿主上跑过。
+ *   0.4.0 线：0.4.0-rc.1（实测：隔离宿主上插件通过安装闸门、加载并激活，设置命名空间 `browser` 注册，
+ *            /dsh-browser-assets 匿名 401；见 docs/validation/2026-12-27-dsh-0.4.0-rc.1.md）。
+ *            0.4.0 换了 cordis 4.3、schemastery 3.21，0.3.x 宿主继续用 0.3.2。
  * 0.2.x 宿主不再支持：0.3.0 换了 cordis 4.2、React 19、Node ^24.22.3，0.2.x 宿主请继续用 dsh-browser 0.2.3。
  */
-const SUPPORTED_BASELINES = ['0.3.0-rc.1']
+const SUPPORTED_BASELINES = ['0.3.0-rc.1', '0.4.0-rc.1']
 /**
  * 必须被拒绝的宿主版本（runtime 与 install 两种模式都不能满足）：
  * 已放弃的旧线、功能未在其上验证过的前一个预发布、以及不放行的下一个次版本的预发布。
  */
-const REJECTED_BASELINES = ['0.1.7-rc.2', '0.2.0-rc.2', '0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-alpha.1', '0.3.1-rc.1', '0.4.0-rc.1']
+const REJECTED_BASELINES = ['0.1.7-rc.2', '0.2.0-rc.2', '0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-alpha.1', '0.3.1-rc.1', '0.4.0-alpha.1', '0.4.1-rc.1', '0.4.1']
 /** 用于说明范围宽窄的代表性版本（只做展示，不影响退出码）。 */
 const MATRIX_VERSIONS = [
   '0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.0', '0.2.1-alpha.1', '0.2.1-rc.1',
   '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1', '0.2.2-alpha.1', '0.2.2-rc.1', '0.2.2', '0.2.3-rc.1', '0.2.3', '0.3.0-alpha.1', '0.3.0-rc.1',
-  '0.3.0-rc.2', '0.3.0', '0.3.1-rc.1',
+  '0.3.0-rc.2', '0.3.0', '0.3.1-rc.1', '0.4.0-alpha.1', '0.4.0-rc.1', '0.4.0', '0.4.1-rc.1',
 ]
 
 const gatedPeers = (manifest) =>
@@ -201,7 +204,8 @@ function selftest() {
   const looseCaret = '^0.2.1-rc.2'
   const wide = '>=0.2.1-rc.2 <0.3.0'
   const foreignLower = '>=0.2.0-rc.2 <0.2.2-0'   // 一段范围横跨两条线：0.2.1 的预发布在 install 模式下不成立
-  const line030 = '>=0.3.0-rc.1 <0.3.1-0'          // 当前 package.json 的范围：只放行 0.3.0 线
+  const line030 = '>=0.3.0-rc.1 <0.3.1-0'          // 0.3.x 单线范围（0.4 之前的 package.json）
+  const line040 = '>=0.3.0-rc.1 <0.3.1-0 || >=0.4.0-rc.1 <0.4.1-0'  // 当前 package.json 的范围：0.3.0 线 + 0.4.0 线
   const cases = [
     // range, version, runtime, install —— 期望值与真实 semver 7（npm/pnpm 默认解析、includePrerelease 解析）实测一致
     [pinned, '0.1.7-rc.2', false, false],     // 已放弃的旧线
@@ -236,6 +240,16 @@ function selftest() {
     [line030, '0.3.0-rc.7', true, true],
     [line030, '0.3.0', true, true],           // 0.3.0 正式版随 rc 线一并放行
     [line030, '0.3.1-rc.1', false, false],    // 下一条线的预发布挡在 -0 之外
+    [line030, '0.4.0-rc.1', false, false],    // 0.3 单线范围拒绝 0.4 线
+    [line040, '0.3.0-rc.1', true, true],      // 0.4 组合范围：0.3.0 线仍放行
+    [line040, '0.3.0', true, true],
+    [line040, '0.3.1-rc.1', false, false],    // 0.3.1 线既不满足 0.3.0 段也不满足 0.4 段
+    [line040, '0.4.0-alpha.1', false, false], // alpha 早于 rc.1
+    [line040, '0.4.0-rc.1', true, true],      // 实测过的 0.4.0 基线
+    [line040, '0.4.0-rc.9', true, true],
+    [line040, '0.4.0', true, true],           // 0.4.0 正式版随 rc 线放行
+    [line040, '0.4.1-rc.1', false, false],    // 上界 <0.4.1-0
+    [line040, '0.4.1', false, false],
   ]
   let failed = 0
   for (const [range, version, runtime, install] of cases) {
